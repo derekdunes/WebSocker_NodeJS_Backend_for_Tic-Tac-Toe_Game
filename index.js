@@ -8,42 +8,43 @@ const rooms = {}; // {roomId: { players: [], currentTurn: "X", board: [] }}
 
 console.log("✅ WebSocket server running on ws://localhost:4000");
 
+wss.on("connection", (ws) => {
+  const playerId = randomUUID();
+  ws.send(JSON.stringify({ type: "connected", playerId }));
+  console.log(`🧍 Player connected: ${playerId}`);
+
+  ws.on("message", (msg) => {
+    const data = JSON.parse(msg);
+
+    switch (data.type) {
+      case "create-room":
+        createRoom(ws, playerId);
+        break;
+
+      case "join-room":
+        joinRoom(ws, playerId, data.roomId);
+        break;
+
+      case "move":
+        handleMove(ws, playerId, data.move);
+        break;
+    }
+  });
+
+  ws.on("close", () => {
+    console.log(`❌ Player disconnected: ${playerId}`);
+  });
+});
+
 //Helper to broadcast messages to all players in a room
 function broadcast(roomId, message) {
   const room = rooms[roomId];
 
   if (!room) return;
 
-  room.players.array.forEach((player) => {
-    if (player.readState === player.OPEN) player.send(JSON.stringify(message));
-  });
-
-  wss.on("connection", (ws) => {
-    const playerId = randomUUID();
-    ws.send(JSON.stringify({ type: "connected", playerId }));
-    console.log(`🧍 Player connected: ${playerId}`);
-
-    ws.on("message", (msg) => {
-      const data = JSON.parse(msg);
-
-      switch (data.type) {
-        case "create-room":
-          createRoom(ws, playerId);
-          break;
-
-        case "join-room":
-          joinRoom(ws, playerid, data.roomId);
-          break;
-
-        case "move":
-          handleMove(ws, playerId, data.move);
-          break;
-      }
-    });
-
-    ws.on("close", () => {
-      console.log(`❌ Player disconnected: ${playerId}`);
-    });
+  room.players.forEach((player) => {
+    if (player.readState === player.OPEN)
+      player.ws.send(JSON.stringify(message));
   });
 }
 
@@ -76,7 +77,7 @@ function joinRoom(ws, playerId, roomId) {
   room.players.push({ ws, id: playerId, symbol });
 
   // Notify both players
-  room.players.array.forEach((player) => {
+  room.players.forEach((player) => {
     player.ws.send(JSON.stringify({ type: "player-joined", roomId }));
   });
 
